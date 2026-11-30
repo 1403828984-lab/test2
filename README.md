@@ -1,959 +1,833 @@
-# 详情页规范
+# UI-DESIGN.md — IRDMS 3.0 视觉设计规范
 
-> **定位**：声明式约束，确保 AI 生成的详情页符合项目规范。
-
-## 1. 页面形态选择
-
-| 形态 | 适用 | 结构 |
-|------|------|------|
-| **头部信息条 + 分区 Tab**（默认） | 单据详情、跟踪单，分区 ≤5 个 | 头部 + el-tabs + 分区组件 |
-| 左导航 + 子路由 + keep-alive | 分区多、单区内容重（表格/图表成页） | 左侧导航 + 右侧子路由 |
-
-## 2. 文件结构
-
-```
-src/views/{module}/detail/
-├── index.vue               # 头部 + 分区导航
-├── components/
-│   ├── base-info.vue       # 基础信息分区（查看/编辑双态）
-│   ├── detail-section.vue  # 其他分区
-│   └── history-dialog.vue  # 历史记录弹窗
-└── api/index.js            # 详情/保存/历史接口
-```
-
-## 3. 头部信息条
-
-- 标题（页面名称 + 单号）
-- 状态 `el-tag`（状态→type 映射放 computed map，**禁散落三元**）
-- 元信息（创建人 / 创建时间 / 最后修改人 / 最后修改时间）
-- 操作按钮区（编辑 / 删除 / 打印 / 导出等）
-
-```javascript
-// 状态→type 映射（computed map，禁散落三元）
-const statusTypeMap = {
-  'DRAFT': 'info',
-  'APPROVING': 'warning',
-  'APPROVED': 'success',
-  'REJECTED': 'danger'
-}
-const statusType = computed(() => statusTypeMap[detailData.value.status] || 'info')
-```
-
-## 4. 查看/编辑双态
-
-- 🔴 分区组件内 `isEdit` 切换：
-  - **查看态**：渲染文本（`|| '--'` 兜底），不用表单控件
-  - **编辑态**：渲染表单控件
-- 提交走 `validate().catch(() => false)`（element-ui 校验失败是 reject）
-- 成功后退出编辑态并刷新详情
-
-```javascript
-// 查看态
-<span>{{ detailData.name || '--' }}</span>
-
-// 编辑态
-<el-input v-model="formData.name" :disabled="!isEdit" />
-```
-
-## 5. 分区组件
-
-- 每个分区独立组件（`base-info.vue` / `detail-section.vue`）
-- 分区标题 + 内容区（表单/表格/图表）
-- 分区内可编辑时，标题右侧显示"编辑"按钮
-- 编辑态提交后刷新整个详情页数据
-
-## 6. 历史记录弹窗
-
-- `el-dialog` 六件套（见 component-dialog.md）
-- 内嵌 `u-base-table`（列配置 `label` / `value` / `'min-width'` 连字符）
-- 分页器：操作人 / 操作时间 / 操作内容 / 前后值对比
-- 数据为 0 时分页器自动隐藏
-
-## 7. 路由
-
-```javascript
-{
-  path: '/{module}/detail/:id',
-  component: () => import('@/views/{module}/detail/index.vue'),
-  meta: { title: '详情' }
-}
-```
-
-- 进入详情页时根据 `:id` 请求数据
-- 返回列表时刷新列表（`onActivated` 或 `watch $route`）
-
-## 8. 按钮权限
-
-- 操作按钮默认全部渲染
-- 页面属权限体系时用 `$auth`（全局 mixin mapState 'pub' 注入）
-- 生成前确认权限粒度（页面级 / 按钮级）
-
-## 9. 移动端详情页
-
-- 顶部导航栏 50px（红底白字），`padding-top: 50px`
-- 分区用卡片堆叠（不用 Tab），间距 12px
-- 底部操作栏固定（编辑/删除/返回）
-- 状态色：`--status-doing-dot` 必须是红 `#F02C38`（PC 是蓝）
-# 弹窗（Dialog/Modal）规范
-
-> **定位**：声明式约束，确保 AI 生成的弹窗组件符合项目规范。
-
-## 1. el-dialog 六件套（PC 端，缺一不可）
-
-```html
-<el-dialog
-  :visible.sync="dialogVisible"          <!-- 1. visible.sync 绑定计算属性（完整 getter/setter） -->
-  :title="$t('module.title') || '标题'"
-  :close-on-click-modal="false"          <!-- 2. 禁止点击遮罩关闭 -->
-  append-to-body                          <!-- 3. 挂载到 body（避免被父容器 overflow 裁切） -->
-  destroy-on-close                        <!-- 4. 关闭时销毁（避免状态残留） -->
-  :width="650"                            <!-- 5. 明确宽度（form 650px / table 800px） -->
-  :class="{'movable': true}"             <!-- 6. 可拖拽（movable） -->
-  @closed="handleClosed"                  <!-- 关闭后重置数据（不碰 refs，子组件已销毁） -->
+> 来源：基于 14 个参考页面 HTML（IRDMS3.0 首页、项目列表、Charter 管理、产品需求库、无锡评审总览 / 计划&任务、工作流详情、成果物清单 / 详情、新产品导入工作站、缺陷分析管理平台、资源负荷、产品资料库、物料数字主线）的完整 CSS 抽取与归一化。
 >
-```
+> 约束：不改变业务逻辑、功能交互、字段与信息架构，仅用于统一视觉与组件样式。
 
-> ⚠️ `destroy-on-close` + `@closed` 触发时子组件已销毁，`formRef.value` 为 null——`@closed` 只重置数据，不碰 refs。
+---
 
-## 2. 两种模式
+## 1. 设计基线
 
-### 2.1 form 模式（新增/编辑/详情查看）
-
-- 宽度：650px
-- `destroy-on-close` / `movable` / `reset-position-on-closed`
-- 回显经 `formData` prop，重置经 `initialValues` prop（关闭自动重置）
-- `type="VIEW"` 进入查看模式：表单项全禁用、footer 不显示
-- 提交防抖（按钮 loading 态）
-
-### 2.2 table 模式（单选/复选/树形数据选择）
-
-- 宽度：800px
-- `selectType`（none / single / checkbox）
-- `treeMode` 树形
-- `showSearch` 搜索
-- `tableData` 外部数据源（传入则前端过滤、分页器自动隐藏）
-- 单选 `@radio-change`；复选 `@checkbox-change` / `@checkbox-all`
-- footer：分页器居左（`.footer-left`）、确定/取消居右（`.footer-right`）
-
-## 3. footer 按钮规范
-
-- 🔴 **确定在左，取消在右**（与 Western 惯例相反，项目统一）
-- 两字按钮加 `auto-insert-space`（如"确定""取消"），`type="text"` 除外
-- 🔴 删除按钮禁 `type="danger"`（视觉过重），用文字按钮或普通按钮
-- 文字按钮用 `<el-button type="text">`
-
-## 4. 响应码与防抖
-
-```javascript
-const SUCCESS_CODES = ['200', '0', '000000']
-const isSuccess = (res) => SUCCESS_CODES.includes(res.code)
-
-// 提交防抖
-const submitLoading = ref(false)
-const handleSubmit = async () => {
-  if (submitLoading.value) return
-  submitLoading.value = true
-  try {
-    const res = await api.save(formData)
-    if (isSuccess(res)) {
-      $message.success('保存成功')
-      emit('confirm')
-      dialogVisible.value = false
-    }
-  } finally {
-    submitLoading.value = false
-  }
-}
-```
-
-## 5. 父页面接线（生成弹窗后必须同时给出）
-
-```html
-<!-- form 模式 -->
-<EditDialog
-  :visible.sync="dialogVisible"
-  :formData="currentRow"
-  :type="dialogType"
-  @confirm="handleSubmit"
-  @refresh="getData"
-/>
-
-<!-- table 模式（选择弹窗） -->
-<SelectDialog
-  :visible.sync="selectVisible"
-  :selectedData="selectedList"
-  :columns="selectColumns"
-  @confirm="handleSelectConfirm"
-/>
-```
-
-```javascript
-const dialogVisible = ref(false)
-const dialogType = ref('ADD')   // ADD / EDIT / VIEW
-const currentRow = ref({})
-
-const openAdd = () => { dialogType.value = 'ADD'; currentRow.value = {}; dialogVisible.value = true }
-const openEdit = (row) => { dialogType.value = 'EDIT'; currentRow.value = { ...row }; dialogVisible.value = true }
-```
-
-## 6. 移动端弹窗
-
-- 移动端用 `@hm/ui`（Vant 2）的 `Popup` / `Dialog`，**不用 el-dialog**
-- 底部弹出（`position="bottom"`）为主，居中为辅
-- 宽度 100% 或 90%，圆角 `--radius-lg`(12px)
-- 关闭方式：点击遮罩（`close-on-popstate`）或关闭按钮
-# 表单规范
-
-> **定位**：声明式约束，确保 AI 生成的表单符合项目规范。
-
-## 1. 表单布局
-
-### PC 端（el-form）
-
-- 标签位置：`label-position="top"`（标签在上）为主，复杂表单用 `label-position="left"`（标签在左，宽度 100~120px）
-- 列数：单列为主，多字段（>6）用两列（`el-row` + `el-col :span="12"`）
-- 间距：`label-width` 统一，行间距 24px（`@spacing-xl`）
-- 🔴 必填项标 `*`（`required` prop），选填项不标
-
-### 移动端（van-form）
-
-- 标签在上（`label-align="left"`），单列
-- 行间距 12px（`--spacing-md`）
-- 底部操作栏固定（提交/取消），内容区留底 padding
-
-## 2. 字段规范
-
-### 2.1 字段类型映射
-
-| 字段类型 | PC 组件 | 移动端组件 |
-|---|---|---|
-| 文本输入 | `el-input` | `van-field` |
-| 多行文本 | `el-input type="textarea"` | `van-field type="textarea"` |
-| 数字 | `el-input type="number"` | `van-field type="digit"` |
-| 下拉选择 | `el-select` / `hi-dict-select` | `van-dropdown-menu` / 字典选择 |
-| 日期 | `el-date-picker` | `van-date-picker` |
-| 日期范围 | `el-date-picker type="daterange"` | 双 `van-date-picker` |
-| 人员选择 | `hi-person-select` | 人员选择弹窗 |
-| 部门选择 | `hi-dept-select` | 部门选择弹窗 |
-| 附件上传 | `hi-upload-plus` | `van-uploader` |
-| 开关 | `el-switch` | `van-switch` |
-| 单选 | `el-radio-group` | `van-radio-group` |
-| 多选 | `el-checkbox-group` | `van-checkbox-group` |
-| 级联 | `el-cascader` | 级联选择弹窗 |
-| 树形选择 | `el-tree-select` / `vxe-grid` 树形 | 树形选择弹窗 |
-
-### 2.2 字段校验
-
-- 🔴 必填项必须有校验规则（`required: true, message: '必填'`）
-- 校验时机：`blur` 失焦校验 + 提交时全量校验
-- 错误提示：字段下方红色文字（组件库默认），不用 Toast
-- 查看态（`type="VIEW"`）：表单项全禁用，校验不触发
-
-### 2.3 字段回显与重置
-
-- 回显：经 `formData` prop 传入，`onMounted` 或 `watch` 赋值
-- 重置：关闭弹窗时重置（`@closed` 或 `@close`），不用 `resetFields`（会清空手动修改）
-- 编辑态：`{ ...row }` 浅拷贝，不直接引用（避免污染原数据）
-
-## 3. 表单提交
-
-```javascript
-const formRef = ref()
-const submitLoading = ref(false)
-
-const handleSubmit = async () => {
-  // 1. 校验
-  try {
-    await formRef.value.validate()
-  } catch {
-    return  // element-ui 校验失败是 reject，不能落进接口异常 catch
-  }
-
-  // 2. 防抖
-  if (submitLoading.value) return
-  submitLoading.value = true
-
-  try {
-    const res = await api.save(formData)
-    if (['200', '0', '000000'].includes(res.code)) {
-      $message.success('保存成功')
-      emit('confirm')
-      dialogVisible.value = false
-    } else {
-      $message.error(res.message || '保存失败')
-    }
-  } catch (e) {
-    $message.error('网络异常，请重试')
-  } finally {
-    submitLoading.value = false
-  }
-}
-```
-
-> ⚠️ element-ui 的 `validate()` 校验失败是 **reject**，必须单独 catch，不能落进接口异常的 catch。
-
-## 4. 查看/编辑双态（详情页分区组件）
-
-- 🔴 分区组件内 `isEdit` 切换：
-  - 查看态：渲染文本（`|| '--'` 兜底），不用表单控件
-  - 编辑态：渲染表单控件
-- 提交走 `validate().catch(() => false)`
-- 成功后退出编辑态并刷新详情
-
-## 5. 移动端表单特殊约束
-
-- 🔴 勿用 `$message` / `$confirm`（未挂载 TypeError），用 `Toast` / `Dialog`
-- 请求走 `@/utils/http`（内置超时/网络错误处理）
-- 键盘弹出时注意底部操作栏被遮挡（`adjust-position`）
-- 数字输入用 `type="digit"`（带小数点），`type="number"` 纯整数
-
-## 6. 搜索表单（列表页高级搜索）
-
-- 默认收起，显示 3~4 个高频字段 + "展开/收起"
-- 展开后显示全部字段（两列布局）
-- 查询/重置按钮居右
-- 字段值变更不自动查询（点"查询"才请求）
-- `fieldTransform` 方法：将表单值转为接口参数（日期范围拆分、人员 ID 提取等）
-# 表格规范
-
-> **定位**：声明式约束，确保 AI 生成的数据表格符合项目规范。
-
-## 1. 组件选型
-
-| 场景 | 组件 | 说明 |
-|---|---|---|
-| 基础展示 | `el-table` | 简单列表，无编辑 |
-| 配置式表格（推荐） | `u-base-table` | 列配置驱动，带分页/导出/左导航 |
-| 复杂可编辑 | `vxe-grid` | 行内编辑、树形、大数据量 |
-| 移动端 | `van-list` + 自定义行 | 无 vxe，用 van 组件 |
-
-## 2. 列配置
-
-### 2.1 u-base-table（列配置驱动）
-
-```javascript
-// 列配置字段名
-const columns = [
-  { label: '流程号', value: 'processNo', 'min-width': 120 },
-  { label: '项目名称', value: 'projectName', 'min-width': 200 },
-  { label: '状态', value: 'status', width: 100, type: 'tag' },
-  { label: '操作', value: 'action', width: 150, fixed: 'right' }
-]
-```
-
-> ⚠️ `u-base-table` 用 `label`（列头）+ `value`（字段 key）+ `min-width`（连字符，`minWidth` 不生效）
-
-### 2.2 vxe-grid（列配置驱动）
-
-```javascript
-// 列配置字段名
-const columns = [
-  { field: 'processNo', title: '流程号', minWidth: 120 },
-  { field: 'projectName', title: '项目名称', minWidth: 200 },
-  { field: 'status', title: '状态', width: 100, slots: { default: 'status' } }
-]
-```
-
-> ⚠️ `vxe-grid` 用 `title`（列头）+ `field`（字段 key）。**两个组件命名勿混用**。
-
-### 2.3 通用列规则
-
-- 🔴 序号列：`type="index"`，宽度 60px
-- 操作列：`fixed="right"`，宽度 150~200px，文字按钮（`type="text"`）
-- 状态列：用 `el-tag` / `hi-dict-tag`，颜色走状态色 token
-- 日期列：格式化 `YYYY-MM-DD` 或 `YYYY-MM-DD HH:mm`
-- 长文本列：`min-width` + `show-overflow-tooltip`（悬浮显示全文）
-- 列头排序：`sortable` + 后端排序（`sort-change` 事件）
-
-## 3. 分页
-
-- 🔴 数据为 0 时分页器自动隐藏（`v-if="total > 0"`）
-- 页大小：默认 20，可选 10/20/50/100
-- 分页器位置：表格下方右对齐
-- 移动端：页大小 30（`van-list` 加载更多）
-
-## 4. 表格高度
-
-- 🔴 用 `TableHeightMixin` / `$tableHeight` 自动计算，禁写死 `height`
-- 公式：`window.innerHeight - 导航栏(50) - 面包屑(40) - 搜索区 - 分页器(50) - 页间距`
-- 移动端：`flex: 1` 撑满剩余高度
-
-## 5. 操作列
-
-- 文字按钮（`<el-button type="text">`），不用实心按钮
-- 操作顺序：查看 / 编辑 / 删除
-- 🔴 删除按钮禁 `type="danger"`，用普通文字按钮
-- 删除二次确认：`$confirm('确认删除？', '提示', { type: 'warning' })`
-- 权限：操作按钮默认全部渲染，权限体系页面用 `$auth` 控制
-
-## 6. 高级搜索（列表页）
-
-- 默认收起，显示 3~4 个高频字段
-- 展开/收起切换（`v-if` 控制隐藏字段）
-- 查询/重置按钮居右
-- `fieldTransform` 方法：表单值 → 接口参数
-- 搜索字段类型：字典多选 / 日期范围 / 人员选择 / 文本输入 / 下拉
-
-## 7. 左侧导航（列表页特有）
-
-- 来自 Vuex store 的 `belongTo` 配置
-- 列配置、筛选器均由后端按 `belongTo` 下发
-- 🔴 `belongTo` 必须在菜单/视图配置侧注册，否则表格无列、导航为空
-- 生成时主动说明此依赖，值不确定先问，**禁止臆造**
-
-## 8. 移动端列表
-
-- `pull-refresh-list`（`van-pull-refresh` + `van-list`）
-- 上拉加载更多，下拉刷新
-- 页大小 30
-- 行高 60~80px，左图右文布局
-- 点击行进入详情，不用行内操作按钮
-# 设计 Token 规范（可复用于任意 AI 工具）
-
-> **定位**：声明式约束，供 AI 生成 UI 代码时遵守。
-> **适用范围**：新增/本次改动代码，存量不追溯。
-> **使用方式**：作为 system prompt 片段、`.cursorrules`、`.windsurfrules`、Copilot instructions 等注入。
-
-## 1. 色彩体系（三层模型）
-
-### 1.1 三层分离（事实源唯一）
-
-| 层 | 内容 | 业务代码可引用 |
-|---|---|---|
-| T1 Primitive（原语） | 纯数值，如 `@blue-500`、`#333333` | ❌ 禁止 |
-| T2 Semantic（语义） | 按用途命名，如 `@text-secondary`、`@brand-color` | ✅ 唯一入口 |
-| T3 Component（组件） | 按组件命名，如 `@tag-info-bg` | ✅ 仅组件内部 |
-
-**🔴 硬约束**：
-- 业务代码只引用 T2/T3，**禁止裸 hex / rgb() / rgba()**
-- T3 只能引用 T2（否则主题切换漏改）
-- 主题切换只改 T2 层的映射
-
-### 1.2 色彩克制原则
-
-- 🔴 品牌主色 ≤ 1 个
-- 功能色固定 4 类：`success` / `warning` / `error` / `info`，**不新增第 5 类**
-- 每类功能色固定 4 个变体：`-color` / `-bg` / `-border` / `-text-strong`
-- 灰阶单调递增（数值越大越深），相邻档明度差 ≥ 3%
-- 🔴 语义色缺 hover/disabled/bg 变体 → 先补 token 定义，不裸写野生值
-
-### 1.3 跨端双品牌（若同时有 PC + 移动端）
-
-🔴 双端是**独立品牌层**，token 机制、主色、功能色值全部不同：
-
-| 维度 | PC 端 | 移动端 |
-|---|---|---|
-| 主色 | 品牌蓝 `#0088FF`（Less 变量 `@brand-color`） | 品牌红 `#F02C38`（CSS 变量 `--primary-color`） |
-| 成功色 | `#449F2D` | `#07C160` |
-| 警告色 | `#F5A92B` | `#F9A315` |
-| 错误色 | `#E0363B` | `#F02C38` |
-| 变量机制 | Less `@*`（全局 `variable.less`） | CSS 变量 `var(--*)`（`reset.less` 的 `:root`） |
-
-🔴 跨端混用 = 直接错误：
-- 移动端禁引 PC 功能色（语义同名值不同，视觉断层）
-- PC 端禁 `var(--*)`（PC 无 CSS 变量事实源）
-
-### 1.4 状态色（业务状态，独立于品牌色与功能色）
-
-业务状态（未开始/进行中/审批中/已完成/已延期）是第三套色板，每态 3 值：
-
-```
-@status-{state}-dot / -text / -bg
-```
-
-- 🔴 同一状态全系统同色，禁止在不同模块换色
-- 🔴 借功能色语义必须显式映射进 token
-- 移动端若 `:root` 无 `--status-*`，**先补定义**，不裸写
-
-### 1.5 标签色组（Tag/Badge）
-
-每类（gray/info/warning/success/danger）需 `-bg` / `-border` / `-text` 三值，**禁止硬编码在全局样式文件**。
-
-## 2. 排版规范
-
-### 2.1 字号刻度
-
-| 约束 | 规则 |
+| 项 | 值 |
 |---|---|
-| 🔴 档位 | **≤ 9 档**，相邻差 1~2px |
-| 刻度外字号 | 不得随手写，须先补 token 或走裁决 |
-| 行高 | 同一 token 只能一种单位（全比例或全 px），**禁止混用** |
-| 字重 | 🔴 **只允许 400 / 500 / 600 / 700**，禁 `550` / `650`（浏览器按最近标准值渲染，纯噪音） |
+| 最小宽度 | `1250px`（`body { min-width: 1250px }`），首页 `.container` 进一步约束为 `80% / 1200–1500px` |
+| 全局字体 | `Arial, "Helvetica Neue", "Microsoft YaHei", 微软雅黑, "PingFang SC", "Hiragino Sans GB", sans-serif` |
+| 字号根 | 14px（`.el-input { font-size: 14px }` 等大量使用） |
+| 字重体系 | 300 / 400 / 500 / 600 / 700（400 默认，500 次级强调，600 卡片/折叠头，700 标题） |
+| 行高基线 | 18 / 20 / 22 / 24 / 26 / 28 / 32 / 36 / 40 / 48px 与 1.15 / 1.4 / 1.76923 |
+| 边框 | 1px 实线，主色 `#ebeef5`，次级 `#e0e0e0`，强调 `#dcdcdc`，深灰 `#bbb` |
+| 圆角体系 | 2 / 3 / 4 / 5 / 6 / 8 / 10 / 12 / 20 / 60 / 100 / 50%（4px 为主流，45 处 4px，213 处；5px 84 处） |
+| 阴影 | 见 §7.6，共 4 级（极轻 / 轻 / 中 / 重） |
+| 动效 | `transition: all .3s`（51 处）、`.2s cubic-bezier(.645,.045,.355,1)`（边框）、`.1s`（按钮）、`cubic-bezier(.4,0,.2,1)`（通用） |
+| 图标 | `element-icons`（Element 内置）+ `hi-icons`（项目自定义）+ `iconfont` + `vxeiconfont` |
 
-### 2.2 PC 端字号参考（6 档，基数 4px）
+---
 
-| token | 值 | 用途 |
+## 2. 色彩体系
+
+### 2.1 功能色
+
+| Token | HEX | 用途 | 出现频次 |
+|---|---|---|---|
+| `--primary` | `#0080FF`（简写 `#08f`） | 主色：链接、激活态、按钮、Tab 选中、焦点环 | 377 |
+| `--primary-hover` | `#1F96FF` | 主按钮 hover / 焦点 | 20 |
+| `--primary-active` | `#0078E0` | 主按钮 active | 18 |
+| `--primary-soft` | `#F2F9FF` | 主色浅底（info Tag、树选中） | 15 |
+| `--primary-border` | `#C9E5FF` | 主色浅描边（info Tag、焦点环） | 14 |
+| `--primary-soft-2` | `#E5F3FF` | 主色极浅底（次级高亮） | 9 |
+| `--primary-soft-3` | `#ECF5FF` | 白底按钮 hover 背景（Element 默认） | 9 |
+| `--danger` | `#E0363B` | 危险 / 删除 / Badge 红 | 12 |
+| `--success` | `#1CAA30` | 成功 / 通过状态 | — |
+| `--success-soft` | `#F0FFF1` | 成功浅底 | — |
+| `--success-border` | `#D0F2D5` | 成功浅描边 | — |
+| `--warning` | `#F28018` | 警告 / 待处理 | — |
+| `--warning-soft` | `#FDF4E9` | 警告浅底 | — |
+| `--warning-border` | `#FEEDD1` | 警告浅描边 | — |
+| `--info-blue` | `#3194FF` | 链接 hover（旧 Element 色） | 7 |
+| `--info-blue-active` | `#1275E0` | 链接 active | 7 |
+| `--info-blue-alt` | `#1585FF` | 文字按钮（`.el-button--text`） | 15 |
+| `--info-blue-deep` | `#2661BF` | 深强调蓝 | 12 |
+| `--star` | `#E6A23C` | 星标 hover 橙 | — |
+
+### 2.2 中性色（灰阶）
+
+| Token | HEX | 用途 |
 |---|---|---|
-| `@font-size-xs` | 12px | 辅助信息、时间戳、表格单元格（最高频） |
-| `@font-size-sm` | 14px | 正文、表单标签 |
-| `@font-size-md` | 16px | 小标题、强调正文 |
-| `@font-size-lg` | 18px | 二级标题 |
-| `@font-size-xl` | 20px | 一级标题 |
-| `@font-size-xxl` | 22px | 页面标题 |
+| `--text-1` | `#000000` | 主要正文、表头文字 |
+| `--text-2` | `#333333` / `#303133` | 次级文字（弹窗、下拉、表单） |
+| `--text-3` | `#606266` / `#666666` | 次要文字、按钮默认 |
+| `--text-4` | `#757575` / `#999999` | 辅助文字、图标、占位符 |
+| `--text-5` | `#BBBBBB` | 弱图标、面包屑分隔符 |
+| `--border-1` | `#EBEEF5` | 表格行、卡片、下拉、Popover 描边 |
+| `--border-2` | `#E0E0E0` | 主输入 / 下拉描边 |
+| `--border-3` | `#DCDCDC` | 次级描边（mini 输入、分页按钮） |
+| `--border-4` | `#C0C4CC` | 树展开图标 |
+| `--border-5` | `#B4BCCC` | 输入内部滚动条 |
+| `--border-strong` | `#BBBBBB` | 默认按钮描边、Radio / Checkbox 描边 |
+| `--border-divider` | `#E4E7ED` | 侧边栏 header 分割线 |
+| `--bg-page` | `#F0F1F2` | 页面背景 |
+| `--bg-card` | `#FFFFFF` | 卡片 / 表头 / 输入 / 弹窗 |
+| `--bg-soft` | `#F8F9FA` | 行 hover、菜单 hover、Tag 灰底 |
+| `--bg-soft-2` | `#F6F7F9` | Tab 未选中底、Tab 灰底 |
+| `--bg-soft-3` | `#F5F7FA` | 行 hover（次）、Tab 选中底、Tag 灰底 |
+| `--bg-soft-4` | `#F2F4F7` | 次级高亮 |
+| `--bg-soft-5` | `#FBFCFB` | 极浅底 |
+| `--bg-disabled` | `#F8F9FA` + 边框 `#BBBBBB` | 禁用按钮 / Radio 底 |
+| `--bg-menu` | `#FFFFFF` | 侧边菜单底（`:export { menuBg: #fff }`） |
+| `--bg-menu-active` | `#0080FF` | 菜单激活底（文字 `#f4f4f5`） |
+| `--bg-submenu` | `#1F2D3D` | 子菜单深色底（旧设计，保留） |
+| `--bg-submenu-hover` | `#EEEEEE` | 子菜单 hover |
+| `--bg-hover` | `#EEEEEE` / `#F8F9FA` | 通用 hover 底 |
+| `--bg-scrollbar` | `#F0F0F0` | 滚动条轨道 |
+| `--bg-scrollbar-thumb` | `#C8C8C8` | 滚动条拇指 |
+| `--bg-scrollbar-thumb-hover` | `#B4B4B4` | 滚动条 hover |
+| `--bg-banner` | `#ECF3FF` | 首页轮播底 |
+| `--bg-loading` | `rgba(255,255,255,.9)` | Loading 遮罩 |
 
-> 13px / 15px 无 token → 新代码用 12/14/16（缺口口径）
+### 2.3 强调 / 渐变（首页 / 卡片）
 
-### 2.3 移动端字号（T0-T8，九档）
+| Token | 值 | 用途 |
+|---|---|---|
+| `--gradient-blue` | `#4EC28C → #9FE4C4`（SVG 内） | 首页图标渐变 |
+| `--gradient-soft` | `#E7F6F9 → #D6EBF3`（SVG 内） | 首页图标渐变 |
+| `--shadow-blue` | `rgba(36,107,201,.15)` | 首页 banner 箭头阴影 |
+| `--shadow-deep-blue` | `rgba(167,184,219,.267)` | 次级内阴影 |
+| `--shadow-card-deep` | `rgba(0,0,0,.35)` | 卡片 12px 12px 20px 阴影 |
+| `--white-glass` | `rgba(255,255,255,.6)` / `.7` / `.8` / `.9` | 毛玻璃底（搜索条、banner 箭头） |
 
-| 等级 | 字号 | 行高 | 字重 | 用途 |
+---
+
+## 3. 字体
+
+### 3.1 字体栈
+
+| 场景 | 值 |
+|---|---|
+| 全局 body | `Arial, "Helvetica Neue", "Microsoft YaHei", 微软雅黑, "PingFang SC", "Hiragino Sans GB", sans-serif` |
+| 备选（部分页面） | `Microsoft YaHei, 微软雅黑, sans-serif` |
+| 图标 | `element-icons` / `hi-icons` / `iconfont` / `vxeiconfont` |
+| 系统字体（少量现代组件） | `-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif` |
+
+### 3.2 字号
+
+| 用途 | 字号 / 行高 |
+|---|---|
+| 极小辅助 | 10–11px（极少） |
+| 次级正文 / Tag / Breadcrumb / 分页 | 12px（119 处）/ 18–22px |
+| 表格 / 输入 / 菜单 / 弹窗正文 | 14px（251 处，主流）/ 20–22px |
+| 次级强调 | 15px |
+| 主标题 / 一级 Tab / 头部 logo | 16px（57 处）/ 26–28px |
+| 区块标题 | 18px（13 处）/ 26–28px |
+| 大数字 / 关键指标 | 20–24px / 28–32px |
+| Banner / 页面主标题 | 22–24px |
+
+### 3.3 字重
+
+| 字重 | 用途 |
+|---|---|
+| 300 | 极少（特殊展示） |
+| 400 | 默认正文（94 处） |
+| 500 | 次级强调、表头、Tab 未激活（35 处） |
+| 600 | 卡片标题、折叠头（11 处） |
+| 700 | 标题、logo、选中 Tab（51 处） |
+
+### 3.4 行高
+
+常用：`18 / 20 / 22 / 24 / 26 / 28 / 32 / 36 / 40 / 48px`；比例 `1 / 1.15 / 1.4 / 1.76923`。
+
+---
+
+## 4. 间距
+
+### 4.1 Padding（高频）
+
+`0`（86）· `0 8px`（25）· `12px`（20）· `0 6px`（19）· `0 12px`（12）· `12px 16px`（10）· `7px 11px`（按钮 mini，9）· `3px 0`（9）· `6px`（7）· `0 20px`（Tab，7）· `20px`（首页卡片，6）· `0 4px`（5）· `16px`（5）· `8px`（5）· `0 24px`（头部，4）· `0 16px`（4）· `16px 12px 12px`（el-card__body，4）· `0 36px 0 16px`（Tab 内边距，4）· `10px`（4）· `10px 16px`（3）· `0 3px`（4）。
+
+### 4.2 Margin（高频）
+
+`0`（100）· `0 auto`（19）· `5px 0`（下拉，18）· `auto`（13）· `0 0 4px`（菜单项，9）· `0 4px`（分页，6）· `0 14px`（首页 Tab，4）· `0 9px`（面包屑分隔符，2）· `0 24px`（头部，3）· `0 16px`（2）· `12px 0 0`（分页，1）· `6px 0` / `4px 0` / `0 10px` / `8px 0 0` / `0 8px 0 auto` / `12px auto 0`。
+
+### 4.3 布局常量
+
+| 常量 | 值 |
+|---|---|
+| 头部高度 | `54px`（`.irdms-header-bar` / `.workstation-header-bar`） |
+| 侧边菜单宽度 | `220px`（`:export { sideBarWidth: 220px }`） |
+| 侧边栏切换按钮 | `14×48px`（`.sidebar-toggle`） |
+| 主内容内边距 | `12px`（`.main-content[data-v-f23c8b82]`） |
+| 容器宽度 | `80% / min 1200 / max 1500px`（首页 `.container`） |
+| 首页 banner 箭头 | `28×28px`，圆角 100px |
+| 搜索条 | `730×56px`，圆角 12px |
+| Tab 项 | `32–36px` 高，`padding 6–7px 12–16px`，右距 8px |
+| 首页卡片 | `padding 20px`，圆角 12px，`min-width 240px` |
+
+---
+
+## 5. 圆角
+
+| 值 | 次数 | 典型场景 |
+|---|---|---|
+| `4px` | 213 | 按钮 / 输入 / 下拉 / Tag / 卡片（默认圆角） |
+| `5px` | 84 | 次级组件、图标按钮 |
+| `50%` | 45 | 圆形按钮、头像、状态点 |
+| `3px` | 21 | 极小元素、focus 环 |
+| `8px` | 17 | 大卡片、文件卡 |
+| `12px` | 14 | 首页卡片、搜索条 |
+| `10px` | 14 | Banner 箭头 |
+| `6px` | 12 | 侧边栏切换、mini 输入 |
+| `0` | 13 | 表格 / 无圆角区 |
+| `2px` | 8 | 滚动条拇指 |
+| `20px` | 6 | 滚动条（pill） |
+| `60px` | 4 | 圆形切换按钮 |
+| `100px` | 1 | Banner 箭头 |
+| 混合 | 2 | `4px 0 0 4px` / `0 4px 4px 0`（输入组） |
+| `50%` | 45 | 圆形 |
+
+**原则**：4px 为默认；卡片 8–12px；图标 / 圆形 50%；输入组左 4 右 0。
+
+---
+
+## 6. 阴影（4 级）
+
+| 级别 | 值 | 用途 |
+|---|---|---|
+| 极轻 | `0 4px 7px 4px rgba(0,0,0,.02), 0 2px 5px rgba(0,0,0,.04), 0 -1px 3px -2px rgba(0,0,0,.02)` | 首页卡片 / 菜单（23 处） |
+| 轻 | `0 3px 6px -4px rgba(0,0,0,.12), 0 6px 16px rgba(0,0,0,.08), 0 9px 28px 8px rgba(0,0,0,.05)` | 下拉 / Popover / Tooltip / Card（53 处） |
+| 中 | `0 12px 30px rgba(0,0,0,.2), 0 6px 15px rgba(0,0,0,.15), inset 0 -2px 4px rgba(255,255,255,.8), inset 0 2px 4px rgba(0,0,0,.05)` | 大弹窗 / 抽屉（7 处） |
+| 重 | `0 8px 25px rgba(0,0,0,.15), 0 4px 12px rgba(0,0,0,.1), inset 0 -2px 4px rgba(255,255,255,.8), inset 0 2px 4px rgba(0,0,0,.05)` | 模态（6 处） |
+
+其他常用：
+- 焦点环：`0 0 2px 2px #08f`（24 处）
+- 头部 hover：`0 0 8px rgba(0,0,0,.08)`
+- 弹窗 header：`0 20px 30px #f5f5f5`
+- 卡片深投影：`12px 12px 20px -12px rgba(0,0,0,.35)`
+- Banner 箭头：`0 4px 16px rgba(36,107,201,.15)`
+- 内阴影：`inset 0 0 14px 0 rgba(167,184,219,.267)` / `inset 6px 6px 14px -6px rgba(0,0,0,.5)`
+
+---
+
+## 7. 组件规范
+
+### 7.1 按钮（`.el-button`）
+
+**基础**
+```css
+background: #fff; color: #666; border: 1px solid #bbb;
+border-radius: 4px; line-height: 1; transition: all .1s;
+cursor: pointer; text-align: center; white-space: nowrap;
+```
+
+**尺寸**
+
+| 尺寸 | 高 / 内边距 | 字号 | min-width |
+|---|---|---|---|
+| large | — | 14px | — |
+| default | — | 14px | — |
+| small | `padding: 9px 15px`（14px 高约 34px） | 14px | 80px |
+| mini | `padding: 7px 11px`（12px 高约 28px） | 12px | 80px |
+
+**变体**
+
+| 变体 | 默认 | Hover | Active |
+|---|---|---|---|
+| default | `bg #fff, color #666, border #bbb` | `color #08f, border #08f` | `color #08f, border #08f` |
+| primary | `bg #08f, color #fff, border #08f` | `bg #1f96ff, border #1f96ff` | `bg #0078e0, border #0078e0` |
+| text | `color #1585ff, bg transparent, border transparent, padding 0` | 同色 | 同色 + `text-decoration: underline` |
+| circle | `border-radius: 50%; min-width: 0` | — | — |
+
+**状态**
+
+| 状态 | 样式 |
+|---|---|
+| `:focus` | 同 hover；焦点环 `box-shadow: 0 0 2px 2px #08f` |
+| `:active` | 主按钮 `bg #0078e0`；默认按钮 `color/border #08f` |
+| `.is-disabled` | `color #999; bg #fff; border-color #e0e0e0; cursor: not-allowed` |
+| `.is-loading` | 禁用点击 + 加载图标 |
+| `.is-focus-visible:hover` | `color #1f96ff; border-color #1f96ff` |
+
+### 7.2 表格（`.el-table` / `.vxe-table`）
+
+**容器**
+```css
+color: #000; background: #fff; border: none;
+table-layout: fixed; position: relative; overflow: hidden;
+```
+
+**表头**
+```css
+color: #000; font-size: 14px; font-weight: 500;
+background: #fff; user-select: none;
+border-bottom: 1px solid #ebeef5;
+.cell { padding: 0 10px; vertical-align: middle; }
+.is-sortable { cursor: pointer; }
+```
+
+**行**
+```css
+tr { background: #fff; }
+td.el-table__cell { border-bottom: 1px solid #ebeef5; }
+tr:hover > td { background: #f8f9fa; }   /* 或 #f5f7fa */
+.table-cell > div { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+```
+
+**固定列**
+```css
+.el-table__fixed-right:before { background: #ebeef5; height: 1px; }
+.el-table__fixed-right-patch { background: #f8f9fa; border-bottom: 1px solid #e0e0e0; }
+```
+
+**vxe-table 补充**
+```css
+scrollbar-width: thin; scrollbar-color: #c8c8c8 transparent;
+.vxe-cell { font-size: 14px; }
+.vxe-table--border-line { border: 1px solid #ebebeb; }
+```
+
+### 7.3 表单
+
+**输入框（`.el-input` / `.el-input__inner`）**
+```css
+/* 默认 */
+color: #000; background: #fff; border: 1px solid #bbb;
+border-radius: 4px; outline: 0; padding: 0 8px;
+height: 32px; line-height: 32px; font-size: 14px;
+transition: border-color .2s cubic-bezier(.645,.045,.355,1);
+
+/* 次级（次常用） */
+border-color: #dcdcdc; height: 32px;
+
+/* hover / focus */
+:hover, :focus { border-color: #666; }
+
+/* 禁用 */
+.is-disabled .el-input__inner { border-color: #e0e0e0; color: #999; cursor: not-allowed; }
+.is-disabled .el-input__inner::placeholder { color: #999; }
+
+/* 占位符 */
+::placeholder { color: #999; }
+
+/* 前 / 后缀图标 */
+.el-input__prefix, .el-input__suffix { color: #999; right/left: 5px; }
+.el-input__icon { width: 25px; line-height: 32px; }
+```
+
+**尺寸**
+
+| 尺寸 | 高 | 字号 |
+|---|---|---|
+| large | — | 14px |
+| default | 32px | 14px |
+| small | 32px | 13px |
+| mini | 28px | 12px |
+
+**输入组（`.el-input-group`）**
+```css
+/* 左右附加区 */
+.el-input-group__append { background: #f7f7f7; padding: 0 20px; }
+/* 附加按钮嵌入 */
+.el-input-group__append .el-button { margin: -1px -20px; }
+/* 右侧附加：左圆角 0 */
+.el-input-group--append .el-input__inner { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+```
+
+**表单项（`.el-form-item`）**
+```css
+.el-form-item { margin-bottom: 0; }
+.el-form-item__label { color: #000; font-size: 14px; }
+.el-form-item__content { display: flex; justify-content: flex-start; flex-wrap: nowrap; }
+```
+
+**下拉选择（`.el-select` / `.el-select-dropdown`）**
+```css
+.el-select-dropdown {
+  background: #fff; border: 1px solid #e0e0e0; border-radius: 4px;
+  margin: 5px 0; position: absolute;
+  box-shadow: 0 3px 6px -4px rgba(0,0,0,.12), 0 6px 16px rgba(0,0,0,.08), 0 9px 28px 8px rgba(0,0,0,.05);
+}
+.el-select__caret { color: #999; transition: transform .3s; }
+.el-select__caret.is-reverse { transform: rotate(180deg); }
+.el-select__input { color: #000; background: transparent; border: none; margin-left: 8px; }
+```
+
+**单选 / 复选（`.el-radio` / `.el-checkbox`）**
+```css
+/* Radio 焦点环 */
+.el-radio:focus:not(.is-focus):not(:active):not(.is-disabled) .el-radio__inner { box-shadow: 0 0 2px 2px #08f; }
+.el-radio { font-size: 14px; cursor: pointer; }
+.el-radio-button:focus:not(.is-focus):not(:active):not(.is-disabled) { box-shadow: 0 0 2px 2px #08f; }
+
+/* Checkbox */
+.el-checkbox { color: #000; font-size: 14px; font-weight: 500; cursor: pointer; }
+.el-checkbox:hover { color: #08f; }
+.el-checkbox:hover .el-checkbox__inner { border-color: #08f; }
+.el-checkbox__inner { border: 1px solid #bbb; }
+.el-checkbox__label { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 禁用 */
+:disabled + .el-radio-button__inner { color: #999; cursor: not-allowed; background: #f8f9fa; border-color: #bbb; }
+:disabled { color: #999; cursor: not-allowed; background: #fff; }
+```
+
+**文本域（`.el-textarea__inner`）**
+```css
+::placeholder { color: #999; }
+```
+
+### 7.4 弹窗（`.el-dialog` / `.el-message-box` / `.el-drawer`）
+
+```css
+/* 包裹层 */
+.el-dialog__wrapper { position: fixed; top:0; bottom:0; left:0; right:0; overflow: auto; }
+
+/* 标题栏 */
+.el-dialog__header { box-shadow: 0 20px 30px #f5f5f5; }
+
+/* 主体 */
+.el-dialog__body { padding: 10px 16px; min-height: 300px; }
+
+/* 动画 */
+@keyframes dialog-fade-in  { 0% { opacity:0; transform: translateY(-20px);} to { opacity:1; transform: translate(0,0);} }
+@keyframes dialog-fade-out { 0% { opacity:1; transform: translate(0,0);} to { opacity:0; transform: translateY(-20px);} }
+
+/* 遮罩 */
+@keyframes v-modal-in  { 0% { opacity:0; } }
+@keyframes v-modal-out { to { opacity:0; } }
+/* 遮罩背景：rgba(0,0,0,.5)（标准）；Loading 用 rgba(255,255,255,.9) */
+
+/* 抽屉 */
+.el-drawer__wrapper { position: fixed; top:0; bottom:0; left:0; right:0; overflow: hidden; }
+```
+
+### 7.5 导航栏
+
+**顶部栏（`.irdms-header` / `.workstation-header`）**
+```css
+.irdms-header { background: #fff; position: relative; z-index: 1000; }
+.irdms-header-bar {
+  display: grid; grid-template-columns: 1fr var(--right-width);
+  width: 100%; height: 54px; margin: 0 auto; padding: 0 24px;
+  align-items: center; box-sizing: border-box;
+}
+.irdms-header-left  { display: flex; align-items: center; min-width: 0; }
+.irdms-header-right { flex: 1; display: flex; justify-content: flex-end; align-items: center; }
+.irdms-header-logo  { flex-shrink: 0; }
+.irdms-header-status img { width: 16px; height: 16px; cursor: pointer; }  /* 部分 22px */
+```
+
+**工作台 Logo**
+```css
+.workstation-header-logo {
+  cursor: pointer; color: #333; font-size: 18px; font-weight: 700;
+  text-align: left; letter-spacing: 0; min-width: 100px; margin-right: 68px;
+  display: flex; justify-content: flex-start; align-items: center;
+}
+.workstation-logo { width: 100%; height: 54px; }
+```
+
+**菜单（`.el-menu` / `.el-menu-item` / `.el-submenu`）**
+```css
+.el-menu { background: #fff; margin: 0; padding: 4px 0 0; list-style: none; }
+.el-menu-item {
+  color: #000; font-size: 14px; cursor: pointer; white-space: nowrap;
+  text-overflow: ellipsis; margin: 0 0 4px;
+  transition: border-color .3s, background-color .3s, color .3s;
+}
+.el-menu-item:hover, .el-menu-item:focus { background: #f8f9fa; outline: 0; }
+/* 选中（次级强调） */
+.el-menu-item.is-active { color: #08f; background: #ecf5ff; }  /* 或 #e6f3ff */
+
+.el-submenu { margin-left: 12px; margin-right: 12px; }
+.el-submenu > .el-submenu__title { font-size: 12px; padding-right: 20px; margin-bottom: 0; }
+.el-submenu__title i { width: 16px; height: 16px; line-height: 16px; }
+.el-submenu__title i.el-submenu__icon-arrow { font-size: 12px; color: #999; }
+.el-submenu__icon-arrow { transition: transform .3s; }
+```
+
+**`:export` 侧边栏 token**
+```
+menuText: #262626          /* 菜单文字 */
+menuActiveText: #08f       /* 菜单激活文字 */
+subMenuActiveText: #f4f4f5 /* 子菜单激活文字（深底） */
+menuBg: #fff               /* 菜单底 */
+menuHover: #eee            /* 菜单 hover */
+subMenuBg: #1f2d3d         /* 子菜单底（深色，旧） */
+subMenuHover: #eee         /* 子菜单 hover */
+sideBarWidth: 220px
+```
+
+**顶部 Tab（`.nav-menu` / `.nav-item`，首页）**
+```css
+.nav-menu { display: flex; height: 26px; line-height: 26px; overflow: hidden; transition: all .3s; }
+.nav-item { cursor: pointer; white-space: nowrap; text-align: center; min-width: 64px; margin: 0 14px; font-size: 16px; transition: opacity .3s; overflow: hidden; }
+.nav-text { padding-bottom: 6px; }
+.nav-text:hover { color: #08f; }
+```
+
+**侧边栏切换（`.sidebar-toggle`）**
+```css
+z-index: 99; background: #fff; border: 1px solid #e0e0e0; border-radius: 6px;
+width: 14px; height: 48px; position: absolute; top: 50%; left: -19px;
+transform: translateY(-50%); cursor: pointer;
+i { color: #000; font-size: 14px; }
+:hover { color: #08f; border-color: #08f; box-shadow: 0 2px 6px rgba(0,136,255,.15); }
+```
+
+**侧边栏 header**
+```css
+.sidebar-header { border-bottom: 1px solid #e4e7ed; padding: 12px 16px; }
+.sidebar-title  { color: #303133; font-size: 14px; font-weight: 500; }
+```
+
+**Tab 项（业务 Tab，`.tab-item`）**
+```css
+color: #000; background: #f6f7f9; border-radius: 4px;
+height: 36px; margin-right: 8px; padding: 7px 16px 7px 12px; font-size: 14px;
+cursor: pointer; display: flex; align-items: center;
+.tab-icon { margin-right: 8px; font-size: 16–18px; }
+/* 选中 */
+.tab-item.is-active { background: #fff; color: #08f; font-weight: 700; }
+```
+
+### 7.6 标签 / Tag
+
+```css
+.el-tag {
+  display: inline-block; border-radius: 4px; font-size: 12px;
+  border: 1px solid rgba(0,136,255,.2); white-space: nowrap;
+}
+.el-tag--small  { height: 24px; padding: 0 8px; line-height: 22px; }
+.el-tag--medium { height: 28px; line-height: 26px; }
+.el-tag--gray   { color: #666; background: #f5f7fa; border-color: #e0e3ea; }
+.el-tag--info   { color: #08f; background: #f2f9ff; border-color: #c9e5ff; }
+.el-tag--warning{ color: #f28018; background: #fdf4e9; border-color: #feedd1; }
+.el-tag--success{ color: #1caa30; background: #f0fff1; border-color: #d0f2d5; }
+```
+
+### 7.7 面包屑（`.el-breadcrumb`）
+```css
+font-size: 12px; line-height: 1;
+.el-breadcrumb__separator { color: #bbb; margin: 0 9px; }
+.el-breadcrumb__item .is-link { color: #999; cursor: text; font-size: 12px; transition: color .2s cubic-bezier(.645,.045,.355,1); }
+.el-breadcrumb__item .is-link:hover { color: #08f; cursor: pointer; }
+.el-breadcrumb__item:last-child .is-link,
+.el-breadcrumb__item:last-child .is-link:hover { color: #666; cursor: text; font-weight: 400; }
+```
+
+### 7.8 选项卡（`.el-tabs`）
+```css
+.el-tabs__item {
+  color: #666; font-weight: 500; padding: 0 20px; display: inline-block;
+  cursor: pointer; vertical-align: bottom;
+}
+.el-tabs__item.is-active { color: #08f; font-weight: 700; }
+.el-tabs__item:hover { color: #08f; cursor: pointer; }
+.el-tabs__active-bar {
+  background: #08f; height: 2px; transition: transform .3s cubic-bezier(.645,.045,.355,1);
+  position: absolute; bottom: 0; left: 0; z-index: 1;
+}
+.el-tabs__nav-wrap:after { background: #e0e0e0; height: 1px; position: absolute; bottom: 0; }
+```
+
+### 7.9 分页（`.el-pagination` / `.el-pager`）
+```css
+.el-pagination { color: #333; white-space: nowrap; }
+.el-pager { padding: 0; font-size: 0; list-style: none; user-select: none; }
+.el-pager li {
+  min-width: 24px; height: 24px; font-size: 12px; line-height: 22px;
+  margin: 0 4px; display: inline-flex; justify-content: center; align-items: center;
+  vertical-align: top;
+}
+.el-pager li.active { color: #08f; border-color: #08f; cursor: default; }
+.el-pagination .btn-prev, .el-pagination .btn-next {
+  color: #000; background: #fff; border: 1px solid transparent; border-radius: 4px;
+  margin: 0 4px; cursor: pointer;
+}
+.el-pagination .btn-prev .el-icon { font-size: 12px; font-weight: 700; display: block; }
+.el-pagination button { background: 0 0; padding: 0 6px; }
+.el-pagination button:hover { color: #08f; }
+.el-pagination button:disabled { color: #999; cursor: not-allowed; background: #fff; }
+```
+
+### 7.10 卡片（`.el-card` / 首页卡片）
+```css
+.el-card {
+  color: #000; background: #fff; border: 1px solid #ebeef5;
+  transition: all .3s; overflow: hidden;
+}
+.el-card.is-always-shadow { box-shadow: 0 3px 6px -4px rgba(0,0,0,.12), 0 6px 16px rgba(0,0,0,.08), 0 9px 28px 8px rgba(0,0,0,.05); }
+.el-card__body { padding: 16px 12px 12px; }
+
+/* 首页卡片 */
+.home-card-box {
+  background: #fff; border-radius: 12px; min-width: 240px; padding: 20px;
+  box-shadow: 0 4px 7px 4px rgba(0,0,0,.02), 0 2px 5px rgba(0,0,0,.04), 0 -1px 3px -2px rgba(0,0,0,.02);
+}
+.card-title { font-weight: 600; line-height: 22px; }
+.card-des { background: #f5f7fa; border-radius: 4px; margin: 12px 0; padding: 12px; }
+.card-file { border-radius: 8px; padding: 10px 16px 10px 22px; font-size: 14px; line-height: 18px; }
+```
+
+### 7.11 折叠面板（`.el-collapse`）
+```css
+.el-collapse-item__header {
+  color: #333; font-size: 14px; font-weight: 600; line-height: 48px; height: 48px;
+  background: #fff; cursor: pointer; display: flex; align-items: center;
+  transition: border-bottom-color .3s; outline: 0;
+}
+.el-collapse-item__header.focusing:focus:not(:hover) { color: #08f; }
+.el-collapse-item__header.is-active { border-bottom-color: transparent; }
+.el-collapse-item__arrow { margin-right: 8px; font-weight: 300; transition: transform .3s; }
+.el-collapse-item__arrow.is-active { transform: rotate(90deg); }
+```
+
+### 7.12 树（`.el-tree`）
+```css
+.el-tree { color: #000; cursor: default; background: #fff; }
+.el-tree__drop-indicator { background: #08f; height: 1px; position: absolute; left: 0; right: 0; }
+.el-tree-node { white-space: nowrap; outline: 0; }
+.el-tree-node__content { cursor: pointer; align-items: center; display: flex; height: 38px; }
+.el-tree-node__content:hover { background: #f8f9fa; }
+.el-tree-node:focus > .el-tree-node__content { background: #f5f7fa; }
+.el-tree-node.is-current > .el-tree-node__content { color: #08f; background: #f2f9ff; font-weight: 700; }
+.el-tree-node__expand-icon { color: #c0c4cc; font-size: 14px; padding: 6px; transition: transform .3s ease-in-out; }
+```
+
+### 7.13 空状态 / 加载
+```css
+.el-empty { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+.el-empty__image { width: 160px; }
+.el-loading-mask { background: rgba(255,255,255,.9); z-index: 2000; transition: opacity .3s; }
+```
+
+### 7.14 Badge
+```css
+.el-badge__content {
+  color: #fff; background: #e0363b; border: 1px solid #fff; border-radius: 10px;
+  height: 18px; padding: 0 6px; font-size: 12px; line-height: 18px;
+}
+.el-badge__content.is-fixed { position: absolute; top: 0; right: 10px; transform: translateY(-50%) translate(100%); }
+```
+
+### 7.15 提示 / Popover / Tooltip
+```css
+.el-popover {
+  color: #333; background: #fff; border: 1px solid #ebeef5; border-radius: 4px;
+  min-width: 150px; padding: 12px 16px; font-size: 14px; line-height: 1.4;
+  box-shadow: 0 3px 6px -4px rgba(0,0,0,.12), 0 6px 16px rgba(0,0,0,.08), 0 9px 28px 8px rgba(0,0,0,.05);
+  z-index: 2000;
+}
+.el-tooltip__popper { border-radius: 4px; min-width: 10px; padding: 10px; font-size: 12px; }
+.el-tooltip__popper.is-light { background: #fff; border: 1px solid #e0e0e0; box-shadow: 0 3px 6px -4px rgba(0,0,0,.12), 0 6px 16px rgba(0,0,0,.08), 0 9px 28px 8px rgba(0,0,0,.05); }
+```
+
+### 7.16 下拉菜单（`.el-dropdown`）
+```css
+.el-dropdown { color: #333; font-size: 14px; display: inline-block; position: relative; }
+.el-dropdown-menu {
+  background: #fff; border: 1px solid #ebeef5; border-radius: 4px;
+  margin: 5px 0; position: absolute; top: 0; left: 0; z-index: 10;
+  box-shadow: 0 3px 6px -4px rgba(0,0,0,.12), 0 6px 16px rgba(0,0,0,.08), 0 9px 28px 8px rgba(0,0,0,.05);
+}
+.el-dropdown-menu--medium { padding: 6px 0; }
+.el-dropdown-menu--small  { padding: 6px 0; }
+.el-dropdown-menu--mini   { padding: 3px 0; }
+```
+
+### 7.17 链接
+```css
+a { color: #08f; text-decoration: none; outline: 0; }
+a:hover { color: #3194ff; }
+a:active { color: #1275e0; }
+```
+
+### 7.18 滚动条
+```css
+::-webkit-scrollbar { width: 12px; height: 10px; }
+::-webkit-scrollbar-track-piece { background: #f0f0f0; }
+::-webkit-scrollbar-thumb { background: #c8c8c8; border-radius: 20px; }
+::-webkit-scrollbar-thumb:hover { background: #b4b4b4; }
+::-webkit-scrollbar-corner { background: #c8c8c8; }
+
+/* 输入内部 */
+.el-input::-webkit-scrollbar { width: 6px; z-index: 11; }
+.el-input::-webkit-scrollbar-thumb { background: #b4bccc; border-radius: 5px; width: 6px; }
+.el-input::-webkit-scrollbar-track { background: #fff; }
+
+/* 下拉 / 级联 / vxe */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #e0e0e0; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #b4b4b4; }
+::-webkit-scrollbar-track { background: 0 0; border-radius: 4px; }
+
+/* vxe 现代 */
+.vxe-table { scrollbar-width: thin; scrollbar-color: #c8c8c8 transparent; }
+```
+
+### 7.19 首页搜索条（`.search-bar`）
+```css
+backdrop-filter: blur(40px);
+background: rgba(255,255,255,.7);
+border: 2px solid rgba(255,255,255,.65);
+border-radius: 12px;
+width: 730px; height: 56px;
+margin: 0 auto; padding: 8px;
+display: flex; align-items: center;
+box-shadow: 8px 10px 20px rgba(36,107,201,.15);
+```
+
+### 7.20 Banner 箭头（`.banner-arrow`）
+```css
+backdrop-filter: blur(54px);
+background: rgba(255,255,255,.6);
+border: 1px solid #fff;
+border-radius: 100px;
+width: 28px; height: 28px;
+display: flex; justify-content: center; align-items: center;
+position: absolute; top: 96px;
+box-shadow: 0 4px 16px rgba(36,107,201,.15);
+cursor: pointer; z-index: 2;
+img { width: 16px; height: 16px; }
+```
+
+---
+
+## 8. 交互状态（Hover / Active / Focus / Disabled）
+
+### 8.1 通用状态色
+
+| 状态 | 文字 | 背景 | 边框 | 阴影 |
 |---|---|---|---|---|
-| T0 | 22px | 32px | **加粗** | 特大标题 |
-| T1 | 20px | 30px | **加粗** | 内容标题 |
-| T2 | 18px | 26px | **加粗** | 一级标题 |
-| T3 | 17px | 26px | **加粗** | 二级标题 / 弹窗标题 |
-| T4 | 16px | 24px | 加粗/标准 | 三级标题 / **默认正文**（最高频） |
-| T5 | 14px | 20px | 加粗/标准 | 四级标题 / 正文辅助 |
-| T6 | 13px | 18px | 标准 | 辅助信息 |
-| T7 | 12px | 18px | 标准 | 次辅助（时间、Icon 名） |
-| T8 | 10px | 14px | 标准 | 最小辅助 |
+| Default | `#000` / `#333` / `#666` | `#fff` | `#ebeef5` / `#bbb` | 无 |
+| Hover | `#08f` | `#f8f9fa` / `#ecf5ff` | `#08f` | `0 0 2px 2px #08f`（焦点） |
+| Active / Focus | `#08f` / `#0078e0` | `#ecf5ff` / `#f2f9ff` | `#08f` | `0 0 2px 2px #08f` |
+| Selected | `#08f` + `font-weight: 700` | `#f2f9ff` / `#e6f3ff` / `#ecf5ff` | `#c9e5ff` | — |
+| Disabled | `#999` / `#c0c4cc` | `#f8f9fa` / `#fff` | `#e0e0e0` / `#bbb` | 无，`cursor: not-allowed` |
 
-- 🔴 T0-T2 必须加粗；T6-T8 不得用于主内容
-- 🔴 行高写 px 不写比例；同级标题样式必须完全相同
+### 8.2 组件级状态
 
-## 3. 间距与栅格
+**按钮**
+- hover：`color #08f; border-color #08f`；primary：`bg #1f96ff`
+- active：primary `bg #0078e0`；default `color/border #08f`
+- disabled：`color #999; bg #fff; border #e0e0e0; cursor: not-allowed`
 
-- 🔴 **单一基数**（4px 或 8px）的整数倍，**≤ 7 档**
-- 🟡 布局间距用父容器 `gap` / `padding`，不用子元素 `margin`（塌陷/叠加）
-- 同级间距一致
+**输入**
+- hover / focus：`border-color #666`
+- 选中（Radio / Checkbox）：`box-shadow: 0 0 2px 2px #08f`
+- disabled：`border #e0e0e0; color #999; cursor: not-allowed`
 
-### 3.1 PC 端间距参考（6 档，基数 4px）
+**菜单**
+- hover：`background #f8f9fa`
+- active：`color #08f; background #ecf5ff`
 
-```
-@spacing-xs   4px
-@spacing-sm   8px
-@spacing-md  12px
-@spacing-lg  16px
-@spacing-xl  24px
-@spacing-xxl 36px（页面级）
-```
+**Tab**
+- hover：`color #08f`
+- active：`color #08f; font-weight: 700`；底部 2px `#08f` 滑条
 
-### 3.2 移动端
+**表格行**
+- hover：`background #f8f9fa`（或 `#f5f7fa`）
 
-- 间距基数 4px，最大 `--spacing-xl`(24px)
-- 🔴 `--spacing-xxl`(36px) 新代码禁用
-- 单位：写 px，让 `postcss-px-to-viewport`（375 基准）自动换算，**禁自行写 vw**
+**树节点**
+- hover：`background #f8f9fa`
+- 当前：`color #08f; background #f2f9ff; font-weight: 700`
 
-## 4. 圆角
+**面包屑**
+- 链接 hover：`color #08f; cursor: pointer`
+- 当前：`color #666; cursor: text`
 
-- 🔴 值必须落在刻度上
-- 按容器层级分档：
+**分页**
+- 当前页：`color #08f; border-color #08f`
+- 按钮 hover：`color #08f`
+- disabled：`color #999; cursor: not-allowed`
 
-| 档位 | 值 | 用途 |
-|---|---|---|
-| 2xs | 2px | 标签、徽标、内联 chip |
-| xs | 3px | 小输入、小天条 |
-| sm | 4px | 标准容器、下拉、弹窗 |
-| md | 8px | 详情卡片、数据概览 |
-| lg | 12px | 定制弹窗、营销浮层 |
-| btn | 20px | 胶囊按钮 |
-| pill | 100px | 完全胶囊 |
+**下拉 / Popover**
+- 选中项：`background #f2f9ff; color #08f`
+- hover 项：`background #f5f7fa`
 
-> 6px / 5px / 10px 不在刻度 → 收敛到相邻档
+**星标**
+- hover：`color #e6a23c; transform: scale(1.2); transition: all 0.1s`
 
-## 5. 阴影
+**侧边栏切换**
+- hover：`color #08f; border-color #08f; box-shadow: 0 2px 6px rgba(0,136,255,.15)`
 
-- 🔴 按**用途**命名（`-card` / `-popover` / `-panel` / `-sidebar`），不按大小（s1~s4 无引用即废弃）
-- 🔴 多段阴影**必须写完整整串**，截断漏段会出硬边
-- 🟡 hover 不必然提档，改边框/背景更轻
+---
 
-| token | 值 |
+## 9. 动效
+
+| 场景 | 值 |
 |---|---|
-| `@shadow-card` | `0 4px 6px 4px rgba(0,0,0,.02)` |
-| `@shadow-card-multi` | 三段完整串，**不可截断** |
-| `@shadow-popover` | `0 2px 12px 0 rgba(0,0,0,.1)` |
-| `@shadow-panel` | `0 12px 28px 12px rgba(0,0,0,.04)` |
-| `@shadow-sidebar` | `0 2px 9px 0 rgba(0,0,0,.07)` |
+| 通用 transition | `all .3s`（51 处） |
+| 边框 | `border-color .2s cubic-bezier(.645,.045,.355,1)` |
+| 按钮 | `all .1s` |
+| 通用缓动 | `cubic-bezier(.4,0,.2,1)` |
+| 弹性 | `cubic-bezier(.12,.4,.29,1.46)` |
+| 展开 / 收起 | `transform .3s` / `transform .1s cubic-bezier(.12,.4,.29,1.46) .1s` |
+| 颜色 | `color .15s cubic-bezier(.4,0,.2,1)` |
+| 高度 | `height .2s ease` |
+| Tab 滑条 | `transform .3s cubic-bezier(.645,.045,.355,1)` |
+| 树展开图标 | `transform .3s ease-in-out` |
+| 星标 hover | `all 0.1s` |
+| 弹窗淡入 | `dialog-fade-in 0.3s ease-out`（opacity 0→1 + translateY -20→0） |
+| 弹窗淡出 | `dialog-fade-out 0.3s ease-in` |
+| 遮罩淡入 / 淡出 | `v-modal-in/out 0.3s` |
+| 抽屉 | `el-drawer-fade-in`（opacity 0→1） |
+| Loading | `opacity .3s` |
 
-> 移动端只有 `--shadow-light` 可用，`--shadow-medium` 新代码禁用；需要时先补 `--shadow-card` / `--shadow-popover`
-
-## 6. 遮罩
-
-| 档位 | 值 | 用途 |
-|---|---|---|
-| `@mask-light` | rgba(0,0,0,.1) | 轻遮罩 |
-| `@mask-base` | rgba(0,0,0,.2) | 一般遮罩 |
-| `@mask-dialog` | rgba(0,0,0,.4) | 弹窗遮罩 |
-| `@mask-strong` | rgba(0,0,0,.6) | 强遮罩 / 图片预览 |
-
-## 7. z-index 分级
-
-🔴 **分级不分值**，禁随手写 999 / 9999 / 999999。
-
-| 变量 | 值 | 用途 |
-|---|---|---|
-| `@z-base` | 1 | 流内元素 |
-| `@z-sticky` | 10 | 吸顶 / 吸底 / 局部浮层 |
-| `@z-nav` | 100 | 顶栏、侧栏 |
-| `@z-dropdown` | 200 | 下拉、高级搜索浮层 |
-| `@z-popper` | 1000 | select / tooltip / 日期面板 |
-| `@z-dialog` | 2000 | 弹窗含遮罩 |
-| `@z-fullscreen` | 3000 | 图片预览、全屏表格 |
-| `@z-toast` | 4000 | 全局提示 |
-| **`@z-top`** | **9999** | **兜底上限，禁止超过** |
-
-> 压不住说明前面某层定错了，回改分级表，**不往上报**。
-
-## 8. 聚焦环
-
-- 🔴 用 `box-shadow` 实现（`outline` 在 `overflow: hidden` 内被裁）
-- 写法：`box-shadow: 0 0 0 2px fade(@brand-color, 40%)`
-- 🔴 `outline: none` 无替代 = 可访问性缺陷
-
-## 9. 图表
-
-- 🔴 色板走 token，禁裸色数组
-- 全系统一套 10 色主序列（`@chart-1` ~ `@chart-10`），超 10 系列换图表类型
-- 🟡 轴/图例比正文浅（轴轻数据重）；分割线 dashed + 浅灰
-- 🔴 加载态用 `v-loading` 罩容器，不用原生 `showLoading()`
-- 按需引入：`import * as echarts from 'echarts/core'` + 显式 `echarts.use([...])`，禁全量引入
+---
 
 ## 10. 图标
 
-- 🔴 单一图标库，禁混用
-- 尺寸落在字号刻度（12/14/16/20/24）
-- 颜色走语义 token
-- 🟡 与文字基线对齐，不用 margin 凑
-- 点击热区 ≥ 32×32（移动 ≥ 44×44）
-# 交互与动效规范
-
-> **定位**：声明式约束，确保 AI 生成的交互和动画专业克制。
-
-## 1. 动效原则
-
-### 核心思想：动效是反馈，不是装饰
-
-| 原则 | 说明 |
-|---|---|
-| 只在有意义处用动效 | 状态变化 / 加载 / 操作反馈 / 页面转场 |
-| 时长克制 | 0.2s（微交互）/ 0.3s（标准）/ 0.4s（页面转场） |
-| 🔴 禁止装饰性动画泛滥 | 每个元素都有 bounce/scale/rotate 入场动画 |
-| 性能优先 | 只动画 `transform` / `opacity`，禁动画 `width` / `height` / `top` / `left` |
-
-## 2. 标准时长（3 档）
-
-| token | 值 | 用途 |
+| 族 | 字体 | 说明 |
 |---|---|---|
-| `@transition-fast` | 0.2s | 按钮 hover/active、开关切换、tooltip |
-| `@transition-normal` | 0.3s | 弹窗进出、下拉展开、Tab 切换 |
-| `@transition-slow` | 0.4s | 页面转场、抽屉滑入 |
+| `element-icons` | `element-icons`（base64 woff） | Element 内置图标 |
+| `hi-icons` | `hi-icons`（项目自定义） | 业务图标（`hi-icon-search`、`hi-icon-message`、`hi-icon-date` 等） |
+| `iconfont` | `iconfont` | 项目图标字体 |
+| `vxeiconfont` | `vxeiconfont` | vxe-table 配套 |
+| SVG `<symbol>` | — | 工作流、成果物等使用 inline SVG（如 `yunsuanfu_jia@irdms3`） |
 
-- 缓动函数：`ease`（默认）/ `ease-in-out`（对称进出）
-- 🔴 禁 `cubic-bezier` 自定义曲线（除非设计稿明确要求）
-
-## 3. 加载动效
-
-| 场景 | 实现 | 说明 |
-|---|---|---|
-| 按钮提交 | 按钮 loading 态（spinner + 禁用） | 防重复提交 |
-| 表格/列表 | `v-loading` 罩容器 | 不用原生 `showLoading()` |
-| 页面级 | 骨架屏（结构占位） | 不显示假数据闪烁 |
-| 移动端 | `van-loading` / `van-skeleton` | 不用 `$message` |
-| 图表 | `v-loading` 罩图表容器 | echarts 自身无 loading |
-
-## 4. 操作反馈
-
-### 4.1 成功/失败提示
-
-| 类型 | PC | 移动端 |
-|---|---|---|
-| 成功（轻量） | `$message.success('保存成功')` | `Toast('保存成功')` |
-| 成功（重要） | `$message.success` + 刷新数据 | `Toast` + 刷新 |
-| 失败 | `$message.error(res.message)` | `Toast('操作失败')` |
-| 网络错误 | `$message.error('网络异常，请重试')` | `Toast('网络连接异常')` |
-| 超时 | `$message.error('请求超时，请重试')` | `Toast('请求超时，请重试')` |
-| 二次确认 | `$confirm('确认删除？', '提示', { type: 'warning' })` | `Dialog.confirm` |
-
-- 🔴 移动端勿用 `$message` / `$confirm`（未挂载 TypeError）
-- 全部 API try-catch + Toast，🔴 不能静默
-
-### 4.2 微交互
-
-| 元素 | 反馈 |
-|---|---|
-| 按钮 | hover 变色 / active 加深 / disabled 灰化 |
-| 输入框 | focus 聚焦环（`box-shadow`）/ 错误态红边框 |
-| Tab | 下划线滑动 / 文字变色 |
-| 开关 | 滑块 + 背景色变化（0.2s） |
-| 列表项 | hover 背景色（`@bg-hover`）/ 点击波纹（移动端） |
-
-## 5. 页面转场
-
-- PC：路由切换无转场（业务系统不需要），或淡入（0.2s opacity）
-- 移动端：`van-transition` 或 keep-alive
-- 弹窗：淡入 + 微缩放（0.3s）
-- 抽屉：滑入（0.3s）
-
-## 6. 滚动
-
-- 自定义滚动条：用 `variable.less` 末尾的 `.scrollbar()` mixin（8px 宽高、滑块 `@n53`、4px 圆角），勿裸写
-- 表格滚动：横向滚动条固定在表格底部
-- 移动端：`-webkit-overflow-scrolling: touch`（惯性滚动）
-
-## 7. 焦点管理
-
-- 弹窗打开：焦点移到弹窗内第一个可交互元素
-- 弹窗关闭：焦点返回触发按钮
-- Tab 顺序：DOM 顺序，不随意 `tabindex`
-- 🔴 `outline: none` 必须有 `box-shadow` 替代（可访问性）
-
-## 8. 键盘支持
-
-- 弹窗：`Esc` 关闭（`close-on-press-escape`）
-- 表单：`Enter` 提交（搜索表单）/ 切换字段
-- 表格：`Enter` 进入编辑（vxe-grid 可编辑列）
-- 列表：`↑` `↓` 导航（可选）
-# 技术栈硬约束（Vue 2.7）
-
-> **定位**：声明式约束，防止 AI 使用 Vue 3 专属 API 导致编译失败。
-> **适用范围**：Vue 2.7 项目（`<script setup>` 语法）。
-
-## 1. 禁用 API（Vue 3 专属，Vue 2.7 不支持）
-
-| 禁用 | 原因 | 替代方案 |
-|---|---|---|
-| 🔴 `defineOptions` | Vue 3.3+ 才支持 | 组件名走独立 `<script>` 的 `export default { name: 'XxxYyy' }` |
-| 🔴 `watchEffect` | 语义与 Vue 2 不同，易踩坑 | 用 `watch` + 明确 source |
-| 🔴 `defineModel` | Vue 3.4+ 才支持 | v-model 用 `props.value` + `emit('input')` |
-| 🔴 `async setup()` | Vue 2 不支持 async setup | 异步逻辑放 `onMounted` 内调用 |
-| 🔴 `useSlots` / `useAttrs`（Composition） | Vue 2 需用 `this.$slots` / `this.$attrs` | 选项式 API 或 `<script setup>` 中用 `getCurrentInstance()` |
-
-## 2. SFC 结构（双 `<script>`）
-
-```vue
-<template>
-  <div class="xxx-yyy">
-    <!-- 模板内容 -->
-  </div>
-</template>
-
-<script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
-
-const props = defineProps({
-  value: { type: String, default: '' }
-})
-const emit = defineEmits(['input'])
-
-const loading = ref(false)
-const formData = reactive({})
-const displayText = computed(() => formData.name || '--')
-
-const onChange = (val) => emit('input', val)
-
-onMounted(() => { loadData() })
-
-async function loadData() { /* ... */ }
-</script>
-
-<script>
-export default { name: 'XxxYyy' }  // 组件名走这里，禁 defineOptions
-</script>
-
-<style lang="less" scoped>
-/* 样式 */
-</style>
-```
-
-**要点**：
-- 双 `<script>`：setup 放逻辑，普通 script 放 `name`（禁 `defineOptions`）
-- v-model 用 `props.value` + `emit('input')`
-- 异步在 `onMounted` 内调用
-- 路由用 `useRouter()`（Vue 2.7 支持）
-
-## 3. 选项式 API（特定场景）
-
-> 视图列表页（view-list）等**既定风格**用选项式 API，勿改 `<script setup>`。
-
-```javascript
-export default {
-  name: 'XxxYyy',
-  mixins: [TableHeightMixin],
-  data() {
-    return { loading: false, formData: {} }
-  },
-  computed: {
-    ...mapState('views', ['columns']),
-    ...mapGetters('views', ['leftNav'])
-  },
-  mounted() { this.loadData() },
-  methods: {
-    async loadData() { /* ... */ }
-  }
+**图标通用**
+```css
+[class^="el-icon-"], [class*=" el-icon-"] {
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  font-variant: normal; speak: none; text-transform: none; vertical-align: baseline;
+  font-style: normal; font-weight: 400; line-height: 1; display: inline-block;
 }
 ```
 
-## 4. 样式穿透
+---
 
-- 🔴 禁 `>>>`（less 非法语法，必编译失败，毒化全批次画布白屏）
-- ✅ 用 `:deep(...)`（less 合法）
+## 11. 可访问性与重置
 
-```less
-/* ❌ 错误 */
-.xxx >>> .el-input__inner { color: red; }
-
-/* ✅ 正确 */
-.xxx :deep(.el-input__inner) { color: red; }
+```css
+* { box-sizing: border-box; }
+a, a:focus, a:active { outline: none; }
+div:focus { outline: none; }
+input:focus { outline-offset: 0; }
+input::-ms-clear, input::-ms-reveal, input::-o-clear { display: none; }
+input { -moz-appearance: none; -ms-appearance: none; }
 ```
 
-## 5. 组件库按需引入
+---
 
-- echarts：`import * as echarts from 'echarts/core'` + 显式 `echarts.use([...])`，**禁全量引入**
-- 组件库：按项目配置（`@hi/ui` 全量 / 按需），跟随项目既有方式
-- 🔴 不引入项目未安装的 UI 库（如移动端引入 `element-ui` = 依赖不存在）
+## 12. 使用原则（仅视觉层面，不改业务）
 
-## 6. 请求封装
+1. **主色优先**：任何可交互元素 hover / focus / active 使用 `#08f` 系列。
+2. **中性灰阶**：文字 `#000 → #333 → #666 → #999`；边框 `#ebeef5 → #e0e0e0 → #dcdcdc → #bbb`；底 `#fff → #f8f9fa → #f5f7fa → #f6f7f9 → #f0f1f2`。
+3. **圆角统一**：4px 默认；卡片 8–12px；圆形 50%；输入组左 4 右 0。
+4. **阴影分级**：轻（下拉 / Popover）/ 中（弹窗）/ 重（模态）；禁用状态无阴影。
+5. **字号克制**：12 / 14 / 16 / 18 / 20–24；正文 14，标题 16–20，Banner 22–24。
+6. **动效克制**：0.1s（按钮）/ 0.2s（边框）/ 0.3s（通用）；缓动优先 `cubic-bezier(.4,0,.2,1)` 或 `cubic-bezier(.645,.045,.355,1)`。
+7. **禁用态**：`color #999; bg #f8f9fa; border #e0e0e0; cursor: not-allowed`，且移除阴影。
+8. **焦点环**：可聚焦控件统一 `box-shadow: 0 0 2px 2px #08f`（Radio / Checkbox / 输入 focus）。
+9. **行高**：正文 22 / 24 / 28 / 32；标题 26 / 32 / 40。
+10. **信息架构**：字段、列、卡片布局保持原样，仅调整颜色 / 字号 / 间距 / 圆角 / 阴影 / 动效。
 
-| 端 | 请求封装 | 说明 |
-|---|---|---|
-| PC | `global-utils/http` | 内置 token / 拦截器 / 错误处理 |
-| 移动端 | `@/utils/http` | 内置超时 / 网络错误处理 |
+---
 
-- 🔴 移动端勿用 `global-utils/http`（拦截器不匹配）
-- API 前缀常量按包名（见 config-table 的 API 前缀表）
-- 接口路径以用户提供为准，**禁止臆造**，未确认前留 TODO 占位
+## 13. 文件结构
 
-## 7. 全局变量
-
-| 变量 | 说明 |
-|---|---|
-| `$token` | 用户 token |
-| `$deptTree` | 部门树 |
-| `$tableHeight` | 表格自动高度 |
-| `$t` | i18n 翻译（`$t('key') \|\| '中文'`） |
-| `$auth` | 权限（全局 mixin mapState 'pub'） |
-| `$message` / `$confirm` | PC 端消息/确认（移动端未挂载） |
-# 视觉质量与反模式规范
-
-> **定位**：声明式约束，防止 AI 生成"看起来能跑但不够专业"的 UI。
-> **核心思想**：拒绝"AI 味"——紫粉渐变、千篇一律的圆角卡片、过度装饰。
-
-## 1. 反 AI Slop 原则
-
-### 🔴 禁止（AI 生成的典型"廉价感"）
-
-| 反模式 | 说明 |
-|---|---|
-| 紫粉渐变背景 | `linear-gradient(135deg, #667eea, #764ba2)` 类 AI 默认色 |
-| 千篇一律的圆角卡片 + 大阴影 | 所有元素都是 `border-radius: 12px; box-shadow: 0 4px 20px` |
-| 过度使用 emoji 代替图标 | 用 📊💰📈 代替真实图标库 |
-| 居中 Hero + 3 列 Feature | 千篇一律的 landing page 布局 |
-| 无间距节奏 | 所有元素等间距，无层级感 |
-| 所有按钮同一颜色 | 主/次/危险按钮无视觉区分 |
-| 装饰性动画泛滥 | 每个元素都有 bounce/scale/rotate 入场动画 |
-| 文字直接写死中文 | 未走 i18n，无法多语言 |
-| 行内 style | `style="color: #333"` 散落在模板中 |
-| `!important` | 覆盖组件库默认值，造成样式冲突 |
-
-### ✅ 应该（专业感）
-
-| 原则 | 说明 |
-|---|---|
-| 层级分明 | 用字号/字重/颜色深浅建立信息层级，不靠装饰 |
-| 留白节奏 | 间距有基数（4/8px），块间 > 块内，有呼吸感 |
-| 功能色克制 | 状态色只用于状态，不用于装饰 |
-| 图标统一 | 单一图标库，尺寸落刻度，颜色走 token |
-| 按钮分级 | 主按钮（品牌色）/ 次按钮（边框）/ 文字按钮 / 危险（红色但不用 `type="danger"`） |
-| 动效克制 | 只在有意义处用动效（状态变化/加载/反馈），时长 0.2~0.4s |
-
-## 2. 交互元素五态（a11y 硬约束）
-
-🔴 每个可交互元素（button / link / input / tab / radio / checkbox）必须覆盖五态：
-
-| 态 | 实现 | 常见缺陷 |
-|---|---|---|
-| **default** | 基础样式 | — |
-| **hover** | 背景/颜色/边框变化 | 鼠标移入无反馈 |
-| **active** | 按下态（比 hover 更深） | 只做了 hover 没做 active |
-| **focus** | 聚焦环（`box-shadow` 实现） | 🔴 `outline: none` 无替代 = 可访问性缺陷 |
-| **disabled** | 灰化 + 禁交互 | 只改颜色没禁 `pointer-events` |
-
-- 🔴 键盘可聚焦：`tabindex` 正确，`outline: none` 必须有 `box-shadow` 替代
-- 🔴 点击热区 ≥ 32×32（PC），≥ 44×44（移动端）
-- 危险操作（删除/清空）必须二次确认，不靠红色按钮色单独承担警示
-
-## 3. 空状态 / 加载 / 错误三态
-
-### 3.1 加载态
-
-- 🔴 用组件库的 loading（如 `v-loading` / `van-loading`），禁自旋 CSS 动画
-- 表格/列表加载：loading 罩住容器，不用原生 `showLoading()`
-- 骨架屏：结构占位，不显示假数据闪烁
-
-### 3.2 空状态
-
-- 🔴 空数据必须有占位提示（图标 + 文案），不能渲染空白表格
-- 文案走 i18n：`$t('common.empty') || '暂无数据'`
-- 可操作时提供引导按钮（如"去创建"）
-
-### 3.3 错误态
-
-- 🔴 请求失败必须 Toast / Message 提示，**不能静默**
-- 移动端网络错误 `Toast('网络连接异常')`、超时 `Toast('请求超时，请重试')`
-- 全部 API try-catch + Toast，🔴 移动端勿用 `$message`（未挂载 TypeError）
-- 错误信息面向用户，不暴露技术细节（如 `TypeError: Cannot read...`）
-
-## 4. 响应码统一
-
-🔴 后端响应码判断统一写法：
-
-```javascript
-// 成功码集合（按项目实际调整）
-const SUCCESS_CODES = ['200', '0', '000000']
-const isSuccess = (res) => SUCCESS_CODES.includes(res.code)
 ```
-
-- 表单提交防抖（按钮 loading 态 + 禁用重复提交）
-- 删除操作二次确认（`$confirm` / `Dialog.confirm`）
-
-## 5. 样式约束
-
-### 🔴 禁止
-
-- 行内 `style="..."`（模板中直接写）
-- `!important`（覆盖组件库默认值）
-- 裸 hex 色值（`color: #333`）
-- 跨端引用对方端 token
-- `>>>` 深度选择器（less 非法语法，必须用 `:deep(...)`）
-
-### ✅ 应该
-
-- 颜色走 token：PC `@*`（Less 变量）/ 移动端 `var(--*)`（CSS 变量）
-- 间距/圆角/字号落刻度
-- 穿透组件库样式用 `:deep(...)`（less 合法）
-- 同类组件用事实众数（项目里 80% 用 `el-dialog` 就全用 `el-dialog`，不混用 `u-base-dialog`）
-
-## 6. 文案与 i18n
-
-- 🔴 所有用户可见文案走 `$t('module.key') || '中文'`（兜底中文）
-- 🔴 不发明语言包没有的 key（先查语言包，缺 key 走 i18n-fix 流程）
-- 存量裸中文页面保持原风格，不夹带 i18n 改造（渐进式）
-- 按钮两字文案加 `auto-insert-space`（如"确定""取消"），`type="text"` 除外
-
-## 7. 布局约束
-
-### 7.1 PC 端
-
-- 导航栏高度 50px，一级导航 40px
-- 侧栏宽度 210px
-- 页面级间距 36px（`@spacing-xxl`）
-- 卡片：圆角 `@radius-sm`(4px)，阴影 `@shadow-card`，内边距 16px
-
-### 7.2 移动端
-
-- 顶部导航栏 50px（红底白字 17px/600），页面 `padding-top: 50px` 避让
-- 底部操作栏固定，内容区留底 padding
-- 列表页：`pull-refresh-list`（van-pull-refresh + van-list），页大小 30
-- 单位：px（postcss 自动转 vw），375 基准
-
-## 8. 组件选型原则
-
-1. **事实众数优先**：项目里占比 >60% 的组件就是规范，新代码跟随
-2. **优先级**：global-components/ → packages/*/components/ → UI 库（@hi/ui / @hm/ui）
-3. **表格**：推荐 `u-base-table`（配置式）/ `vxe-grid`（复杂可编辑），基础用 `el-table`
-4. **人员/部门选择**：`hi-person-select` / `hi-dept-select`（PC），移动端用 Vant 对应组件
-5. **字典选择/标签**：`hi-dict-select` / `hi-dict-tag`
-6. **附件上传**：`hi-upload-plus`
-
-> ⚠️ 列配置字段名勿混淆：
-> - `u-base-table` 用 `label`（列头）+ `value`（字段 key）+ `min-width`（连字符）
-> - `vxe-grid` 用 `title`（列头）+ `field`（字段 key）
+UI-DESIGN.md            ← 本文件
+all_styles.css          ← 14 个 HTML 合并后的完整 CSS（2.1 MB）
+extracted/              ← 每个 HTML 抽取的原始 CSS（00_物料数字主线.css … 13_IRDMS3.0首页.css）
+home_styles.css         ← 首页单独抽取
+```
